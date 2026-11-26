@@ -224,7 +224,7 @@ const ui = {
   menuToggle: element("list-menu-toggle"), menu: element("list-menu"), all: element("toggle-all"),
   allLabel: element("all-label"), count: element("item-count"), progress: element("progress-fill"),
   searchForm: element("search-form"), search: /** @type {HTMLInputElement} */ (element("list-search")), searchClear: element("search-clear"), searchCount: element("search-count"),
-  normal: element("scale-normal"), large: element("scale-large"), item: element("kind-item"), heading: element("kind-heading"), divider: element("add-divider"),
+  visibility: element("toggle-checked-visibility"), item: element("kind-item"), heading: element("kind-heading"), divider: element("add-divider"),
   composer: /** @type {HTMLFormElement} */ (element("composer")), input: /** @type {HTMLInputElement} */ (element("new-text")), add: element("add-item"),
   composerPanel: element("composer-panel"), composerGrip: /** @type {HTMLButtonElement} */ (element("composer-grip")), composerContent: element("composer-content"),
   empty: element("empty-state"), emptyText: element("empty-text"), emptyCreate: element("empty-create"),
@@ -604,7 +604,6 @@ class LocalStore {
         const list = makeList("Einkaufsliste");
         tx.objectStore("lists").add(list);
         preferences.put({ key: "activeListId", value: list.id });
-        preferences.put({ key: "large", value: false });
         preferences.put({ key: "initialized", value: true });
       };
     });
@@ -830,8 +829,8 @@ class ShareSync {
 }
 // END SHARE SYNC
 
-/** @type {{store: LocalStore | null, lists: ShoppingList[], activeId: string | null, large: boolean, kind: 'item' | 'heading', query: string, ready: boolean, pending: number, failed: boolean, editor: EditorContext | null, drag: DragSession | null, refreshPending: boolean, composerCollapsed: boolean}} */
-const state = { store: null, lists: [], activeId: null, large: false, kind: "item", query: "", ready: false, pending: 0, failed: false, editor: null, drag: null, refreshPending: false, composerCollapsed: false };
+/** @type {{store: LocalStore | null, lists: ShoppingList[], activeId: string | null, hiddenItems: Map<string, Set<string>>, kind: 'item' | 'heading', query: string, ready: boolean, pending: number, failed: boolean, editor: EditorContext | null, drag: DragSession | null, refreshPending: boolean, composerCollapsed: boolean}} */
+const state = { store: null, lists: [], activeId: null, hiddenItems: new Map(), kind: "item", query: "", ready: false, pending: 0, failed: false, editor: null, drag: null, refreshPending: false, composerCollapsed: false };
 let writeQueue = Promise.resolve();
 let toastTimer = 0;
 let ignoreClickUntil = 0;
@@ -853,8 +852,17 @@ function searchText(text) {
 /** @param {ShoppingList | undefined} [list] @returns {ListItem[]} */
 function visibleItems(list = activeList()) {
   const terms = searchText(state.query).trim().split(/\s+/).filter(Boolean);
-  if (!terms.length) return list?.items || [];
-  return list?.items.filter(item => item.kind !== "divider" && terms.every(term => searchText(item.text).includes(term))) || [];
+  const hidden = list ? state.hiddenItems.get(list.id) : undefined;
+  return list?.items.filter(item => !hidden?.has(item.id) && (!terms.length || (item.kind !== "divider" && terms.every(term => searchText(item.text).includes(term))))) || [];
+}
+
+// Capture checked IDs only when toggled, so newly checked items stay visible.
+function toggleCheckedVisibility() {
+  const list = activeList();
+  if (!state.ready || !list || state.drag) return;
+  if (state.hiddenItems.has(list.id)) state.hiddenItems.delete(list.id);
+  else state.hiddenItems.set(list.id, new Set(list.items.filter(item => item.kind === "item" && item.checked).map(item => item.id)));
+  render();
 }
 
 function clearSearch() {
@@ -901,7 +909,6 @@ async function refresh(initial = false) {
     const selected = preferences.get("activeListId");
     state.activeId = typeof selected === "string" && state.lists.some(list => list.id === selected) ? selected : state.lists[0]?.id || null;
   }
-  state.large = preferences.get("large") === true;
   selectedShare = snapshot.shares.find(share => share.id===state.activeId) || null;
   waitingForOwner = !!selectedShare && !snapshot.syncStates.find(record=>record.id===state.activeId)?.doc;
   reconcileSync();
@@ -969,7 +976,7 @@ function renderItem(item) {
   }
   const handle = document.createElement("button"); handle.type = "button"; handle.className = "drag-handle"; handle.dataset.action = "move-item";
   // Reordering requires the full list, otherwise hidden rows could move too.
-  handle.disabled = !state.ready || !!state.query.trim();
+  handle.disabled = !state.ready || !!state.query.trim() || state.hiddenItems.has(state.activeId || "");
   handle.setAttribute("aria-label", `${item.kind === "divider" ? "Trennlinie" : item.text} verschieben`);
   handle.setAttribute("aria-describedby", "drag-help"); handle.title = "Ziehen oder mit Pfeiltasten verschieben"; handle.append(icon("grip")); row.append(handle);
   return row;
@@ -983,7 +990,6 @@ function render() {
   const list = activeList();
   const items = visibleItems(list);
   const searching = !!state.query.trim();
-  ui.shell.dataset.scale = state.large ? "large" : "normal";
   ui.shell.classList.toggle("is-searching", searching);
   ui.shell.setAttribute("aria-busy", String(!state.ready));
   ui.select.replaceChildren();
@@ -1024,13 +1030,17 @@ function render() {
   ui.count.textContent = `${checked} / ${checks.length}`;
   disable(ui.all, !state.ready || !checks.length || waitingForOwner);
   ui.progress.style.width = `${checks.length ? checked / checks.length * 100 : 0}%`;
-  ui.normal.setAttribute("aria-pressed", String(!state.large));
-  ui.large.setAttribute("aria-pressed", String(state.large));
-  for (const control of [ui.normal, ui.large]) disable(control, !state.ready);
+  const hidingChecked = !!list && state.hiddenItems.has(list.id);
+  const visibilityLabel = hidingChecked ? "Alle Elemente anzeigen" : "Angehakte Elemente ausblenden";
+  ui.visibility.setAttribute("aria-pressed", String(hidingChecked));
+  ui.visibility.setAttribute("aria-label", visibilityLabel);
+  ui.visibility.title = visibilityLabel;
+  ui.visibility.replaceChildren(icon(hidingChecked ? "eye-off" : "eye"));
+  disable(ui.visibility, !state.ready || !list || !!state.drag);
   for (const control of [ui.item, ui.heading, ui.divider, ui.input, ui.add]) disable(control, !state.ready || !list || waitingForOwner);
   ui.list.replaceChildren(...items.map(renderItem));
   ui.empty.hidden = !state.ready || !!items.length;
-  ui.emptyText.textContent = waitingForOwner ? "Warte auf Besitzer – lokale Übernahme gespeichert" : list ? searching ? `Keine Treffer für „${state.query.trim()}“` : "Noch keine Einträge" : "Noch keine Liste";
+  ui.emptyText.textContent = waitingForOwner ? "Warte auf Besitzer – lokale Übernahme gespeichert" : list ? searching ? `Keine Treffer für „${state.query.trim()}“` : list.items.length && hidingChecked ? "Angehakte Elemente sind ausgeblendet" : "Noch keine Einträge" : "Noch keine Liste";
   ui.emptyCreate.hidden = !!list;
   ui.error.hidden = state.ready;
   renderStatus();
@@ -1192,7 +1202,7 @@ function updateMoveControls() {
   const list = state.lists.find(entry => entry.id === context?.listId);
   const index = list?.items.findIndex(item => item.id === context?.itemId) ?? -1;
   for (const button of ui.fields.querySelectorAll("button[data-move]")) {
-    if (button instanceof HTMLButtonElement) button.disabled = !!state.query.trim() || index < 0 || (button.dataset.move === "-1" ? index === 0 : index === (list?.items.length || 0) - 1);
+    if (button instanceof HTMLButtonElement) button.disabled = !!state.query.trim() || state.hiddenItems.has(state.activeId || "") || index < 0 || (button.dataset.move === "-1" ? index === 0 : index === (list?.items.length || 0) - 1);
   }
 }
 
@@ -1295,7 +1305,7 @@ function updateDrag(event) {
     const rect = drag.row.getBoundingClientRect();
     const preview = /** @type {HTMLLIElement} */ (drag.row.cloneNode(true));
     preview.classList.add("drag-preview"); preview.setAttribute("aria-hidden", "true"); preview.inert = true;
-    preview.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;min-height:${rect.height}px;--scale:${state.large ? 1.5 : 1}`;
+    preview.style.cssText = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;min-height:${rect.height}px`;
     document.body.append(preview); drag.preview = preview;
     drag.row.classList.add("is-dragging"); document.body.classList.add("dragging");
     drag.frame = requestAnimationFrame(dragFrame); announce("Element wird verschoben");
@@ -1362,9 +1372,7 @@ ui.all.addEventListener("click", () => {
   const checked = !checks.every(item => item.checked);
   void persist(store => store.update(list.id, current => { for (const item of current.items) if (item.kind === "item" && ids.has(item.id)) { item.checked = checked; item.updatedAt = new Date().toISOString(); } }));
 });
-for (const [button, large] of [[ui.normal, false], [ui.large, true]]) {
-  if (button instanceof HTMLElement) button.addEventListener("click", () => { void persist(store => store.preference("large", large)); });
-}
+ui.visibility.addEventListener("click", toggleCheckedVisibility);
 ui.item.addEventListener("click", () => setKind("item"));
 ui.heading.addEventListener("click", () => setKind("heading"));
 ui.divider.addEventListener("click", () => { void addItem("divider"); });
