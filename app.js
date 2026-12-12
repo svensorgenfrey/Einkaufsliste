@@ -1484,17 +1484,22 @@ function updateOrientation() {
 }
 mobileLandscape.addEventListener("change", updateOrientation); updateOrientation();
 
-// Let CSS (100dvh) track browser chrome and Android window changes.
-// Only override it while editing, so the composer follows the on-screen keyboard.
-// A stale visualViewport height must not constrain the normal, unfocused view.
-// Native pinch zoom remains available and keeps the browser's own layout.
+// CSS tracks the normal viewport. Zooming out can expose more vertical space
+// than 100dvh, even when Firefox reports a scale other than 1 at full width.
+// Extend into that space only when the entire list fits horizontally; leave
+// magnified views alone. A stale, smaller visual viewport must not shrink the
+// normal view, except when an editable control needs room for the keyboard.
 function updateViewport() {
   const viewport = window.visualViewport;
   const focused = document.activeElement;
   const editing = focused instanceof HTMLElement && (
     focused.isContentEditable || focused.matches('input:not([type="checkbox"]):not([type="file"]):not([readonly]):not([disabled]), textarea:not([readonly]):not([disabled])')
   );
-  if (editing && viewport && viewport.scale === 1) {
+  const validViewport = viewport && viewport.width > 0 && viewport.height > 0 && viewport.scale > 0;
+  const fullWidth = validViewport && viewport.width >= ui.shell.getBoundingClientRect().width - 1;
+  const keyboard = editing && validViewport && (fullWidth || Math.abs(viewport.scale - 1) < 0.01);
+  const zoomedOut = fullWidth && viewport.height > document.body.clientHeight;
+  if (viewport && (keyboard || zoomedOut)) {
     document.documentElement.style.setProperty("--app-height", `${viewport.height}px`);
     document.documentElement.style.setProperty("--viewport-top", `${viewport.offsetTop}px`);
   } else {

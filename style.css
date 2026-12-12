@@ -14,7 +14,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 280px; height: 100vh; height: 100dvh; overflow: hidden; display: flex; justify-content: center; }
+body { margin: 0; min-width: 0; height: 100vh; height: 100dvh; overflow: hidden; display: flex; justify-content: center; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
 button:disabled { opacity: .6; cursor: default; }
@@ -24,7 +24,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .icon-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
 .icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-.app-shell { position: relative; overflow: hidden; width: 100%; max-width: 520px; height: 100vh; height: var(--app-height, 100dvh); transform: translateY(var(--viewport-top, 0px)); display: flex; flex-direction: column; background: var(--surface); }
+.app-shell { position: relative; overflow: hidden; min-width: 0; width: 100%; max-width: 520px; height: 100vh; height: var(--app-height, 100dvh); transform: translateY(var(--viewport-top, 0px)); display: flex; flex-direction: column; background: var(--surface); }
 .app-bar { position: absolute; top: 0; left: 0; right: 0; transform: translateY(calc(-1 * var(--header-hidden, 0px))); z-index: 3; padding-top: env(safe-area-inset-top); background: var(--surface-raised); box-shadow: 0 2px 16px #0002; }
 .list-bar { display: flex; align-items: center; gap: 4px; min-height: 68px; padding: 10px 12px 6px 16px; }
 .select-wrap { position: relative; flex: 1; min-width: 0; }
