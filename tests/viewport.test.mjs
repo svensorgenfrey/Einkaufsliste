@@ -8,21 +8,12 @@ for (const path of ['../app.js', '../../../app.js']) {
   function view() {
     const properties = new Map();
     const viewport = { width: 300, height: 600, scale: 1, offsetTop: 0 };
-    class HTMLElement {
-      isContentEditable = false;
-      matches() { return true; }
-    }
-    const document = {
-      activeElement: null,
-      body: { clientHeight: 600 },
-      documentElement: { style: {
-        setProperty: (key, value) => properties.set(key, value),
-        removeProperty: key => properties.delete(key),
-      } },
-    };
-    const context = vm.createContext({ document, HTMLElement, window: { visualViewport: viewport }, ui: { shell: { getBoundingClientRect: () => ({width: 300}) } } });
+    const context = vm.createContext({ window: { visualViewport: viewport }, document: { documentElement: { style: {
+      setProperty: (key, value) => properties.set(key, value),
+      removeProperty: key => properties.delete(key),
+    } } } });
     vm.runInContext(source.slice(source.indexOf('function updateViewport()'), source.indexOf('window.visualViewport?.addEventListener("resize", updateViewport)')), context);
-    return { viewport, document, properties, update: context.updateViewport, focus: () => { document.activeElement = new HTMLElement(); } };
+    return { viewport, properties, update: context.updateViewport, window: context.window };
   }
 
   test(`${path}: full-width zoom-out fills the visible height at non-unit scales`, () => {
@@ -32,38 +23,42 @@ for (const path of ['../app.js', '../../../app.js']) {
       v.update();
       assert.equal(v.properties.get('--app-height'), '800px');
     }
-    v.viewport.height = 600;
-    v.update();
-    assert.equal(v.properties.has('--app-height'), false);
   });
 
-  test(`${path}: a magnified view and stale smaller measurements retain CSS layout`, () => {
+  test(`${path}: bottom toolbar expansion and collapse move the footer in both directions`, () => {
     const v = view();
-    Object.assign(v.viewport, {width: 200, height: 800, scale: 1.5});
-    v.update();
-    assert.equal(v.properties.has('--app-height'), false);
-    Object.assign(v.viewport, {width: 300, height: 450, scale: 1});
-    v.update();
-    assert.equal(v.properties.has('--app-height'), false);
+    for (const height of [600, 450, 600, 800, 450]) {
+      v.viewport.height = height;
+      v.update();
+      assert.equal(v.properties.get('--app-height'), `${height}px`);
+    }
   });
 
-  test(`${path}: keyboard follows the full-width viewport regardless of reported scale`, () => {
+  test(`${path}: magnification and viewport panning keep the footer at the visible bottom`, () => {
     const v = view();
-    v.focus();
-    Object.assign(v.viewport, {height: 350, offsetTop: 20, scale: 0.95});
+    Object.assign(v.viewport, {width: 200, height: 350, scale: 1.5, offsetTop: 75});
     v.update();
     assert.equal(v.properties.get('--app-height'), '350px');
-    assert.equal(v.properties.get('--viewport-top'), '20px');
-    v.document.activeElement = null;
+    assert.equal(v.properties.get('--viewport-top'), '75px');
+  });
+
+  test(`${path}: keyboard dismissal restores visible height without requiring focus changes`, () => {
+    const v = view();
+    for (const height of [350, 600]) {
+      Object.assign(v.viewport, {height, scale: 0.95});
+      v.update();
+      assert.equal(v.properties.get('--app-height'), `${height}px`);
+    }
+  });
+
+  test(`${path}: inactive or unavailable viewport metrics fall back to CSS`, () => {
+    const v = view();
+    v.update();
+    Object.assign(v.viewport, {width: 0, height: 0, scale: 0});
     v.update();
     assert.equal(v.properties.has('--app-height'), false);
     assert.equal(v.properties.has('--viewport-top'), false);
-  });
-
-  test(`${path}: inactive viewport metrics cannot collapse the app`, () => {
-    const v = view();
-    v.focus();
-    Object.assign(v.viewport, {width: 0, height: 0, scale: 0});
+    v.window.visualViewport = undefined;
     v.update();
     assert.equal(v.properties.has('--app-height'), false);
   });
