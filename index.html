@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#101010">
   <link rel="icon" href="data:,">
   <title>Einkaufsliste</title>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="app.js?v=checked-visibility-1"></script>
+  <link rel="stylesheet" href="style.css?v=compact-rows-1">
+  <script defer src="app.js?v=scrolling-header-1"></script>
 </head>
 <body>
   <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -34,7 +34,7 @@
   </svg>
 
   <div class="app-shell" id="app-shell" aria-busy="true">
-    <header class="app-bar">
+    <header class="app-bar" id="app-header">
       <div class="list-bar">
         <div class="select-wrap">
           <select id="list-select" aria-label="Einkaufsliste auswählen" disabled><option>Wird geladen …</option></select>

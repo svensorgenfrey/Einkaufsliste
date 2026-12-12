@@ -25,14 +25,14 @@ for (const path of ['../app.js', '../../../app.js']) {
     const v = view();
     assert.deepEqual(v.ids(), ['a', 'b', 'h', 'd']);
     v.toggleCheckedVisibility();
-    assert.deepEqual(v.ids(), ['b', 'h', 'd']);
+    assert.deepEqual(v.ids(), ['b', 'h']);
     // A storage refresh replaces objects but retains the captured IDs.
     v.list.items = v.list.items.map(item => ({ ...item, checked: item.kind === 'item' }));
-    assert.deepEqual(v.ids(), ['b', 'h', 'd']);
+    assert.deepEqual(v.ids(), ['b', 'h']);
     v.toggleCheckedVisibility();
     assert.deepEqual(v.ids(), ['a', 'b', 'h', 'd']);
     v.toggleCheckedVisibility();
-    assert.deepEqual(v.ids(), ['h', 'd']);
+    assert.deepEqual(v.ids(), ['h']);
   });
 
   test(`${path}: hiding covers the full list during search and stays local to each list`, () => {
@@ -41,14 +41,14 @@ for (const path of ['../app.js', '../../../app.js']) {
     v.toggleCheckedVisibility();
     assert.deepEqual(v.ids(), ['b']);
     v.state.query = '';
-    assert.deepEqual(v.ids(), ['b', 'h', 'd']);
+    assert.deepEqual(v.ids(), ['b', 'h']);
     v.state.lists.push({ id: 'two', items: [{ id: 'c', kind: 'item', text: 'Milch', checked: true }] });
     v.state.activeId = 'two';
     assert.deepEqual(v.ids(), ['c']);
     v.toggleCheckedVisibility();
     assert.deepEqual(v.ids(), []);
     v.state.activeId = 'one';
-    assert.deepEqual(v.ids(), ['b', 'h', 'd']);
+    assert.deepEqual(v.ids(), ['b', 'h']);
   });
 
   test(`${path}: toggling without checked items still captures a single moment`, () => {
@@ -56,7 +56,7 @@ for (const path of ['../app.js', '../../../app.js']) {
     v.list.items[0].checked = false;
     v.toggleCheckedVisibility();
     v.list.items[1].checked = true;
-    assert.deepEqual(v.ids(), ['a', 'b', 'h', 'd']);
+    assert.deepEqual(v.ids(), ['a', 'b', 'h']);
     assert.equal(v.state.hiddenItems.has('one'), true);
     v.toggleCheckedVisibility();
     assert.equal(v.state.hiddenItems.has('one'), false);
