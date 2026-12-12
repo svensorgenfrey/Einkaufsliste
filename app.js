@@ -853,7 +853,7 @@ function searchText(text) {
 function visibleItems(list = activeList()) {
   const terms = searchText(state.query).trim().split(/\s+/).filter(Boolean);
   const hidden = list ? state.hiddenItems.get(list.id) : undefined;
-  return list?.items.filter(item => !hidden?.has(item.id) && (!terms.length || (item.kind !== "divider" && terms.every(term => searchText(item.text).includes(term))))) || [];
+  return list?.items.filter(item => (!hidden || item.kind !== "divider") && !hidden?.has(item.id) && (!terms.length || (item.kind !== "divider" && terms.every(term => searchText(item.text).includes(term))))) || [];
 }
 
 // Capture checked IDs only when toggled, so newly checked items stay visible.
@@ -1439,6 +1439,43 @@ channel?.addEventListener("message", event => { void refreshOtherTab().then(()=>
 window.addEventListener("focus", () => { void refreshOtherTab(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) void refreshOtherTab(); });
 
+// Keep the list's scroll geometry stable while the header slides over it.
+const scrollingHeader = element("app-header");
+let headerHeight = scrollingHeader.getBoundingClientRect().height;
+let headerHidden = 0;
+let previousListScroll = 0;
+
+/** @param {number} hidden */
+function setHeaderHidden(hidden) {
+  headerHidden = Math.max(0, Math.min(headerHeight, hidden));
+  ui.shell.style.setProperty("--header-hidden", `${headerHidden}px`);
+}
+function measureHeader() {
+  headerHeight = scrollingHeader.getBoundingClientRect().height;
+  ui.shell.style.setProperty("--header-height", `${headerHeight}px`);
+  setHeaderHidden(headerHidden);
+}
+function updateScrollingHeader() {
+  // Ignore rubber-band overscroll at either end of the list.
+  const top = Math.max(0, Math.min(ui.viewport.scrollTop, ui.viewport.scrollHeight - ui.viewport.clientHeight));
+  const delta = top - previousListScroll;
+  if (top === 0) setHeaderHidden(0);
+  else if (delta > 0) setHeaderHidden(headerHidden + delta);
+  else if (delta < 0) {
+    const second = ui.list.children[1] || ui.list.children[0];
+    const threshold = second ? second.getBoundingClientRect().bottom - ui.viewport.getBoundingClientRect().top + top : 0;
+    // Reveal only the part of this upward movement after the second row enters.
+    const reveal = Math.max(0, Math.min(previousListScroll, threshold) - top);
+    setHeaderHidden(headerHidden - reveal);
+  }
+  previousListScroll = top;
+}
+ui.viewport.addEventListener("scroll", updateScrollingHeader, { passive: true });
+// Keyboard users can always reach the header controls, including when hidden.
+scrollingHeader.addEventListener("focusin", () => setHeaderHidden(0));
+new ResizeObserver(measureHeader).observe(scrollingHeader);
+measureHeader();
+
 const mobileLandscape = window.matchMedia("(orientation: landscape) and (max-width: 1024px), (orientation: landscape) and (pointer: coarse)");
 function updateOrientation() {
   ui.landscape.hidden = !mobileLandscape.matches;
@@ -1447,11 +1484,17 @@ function updateOrientation() {
 }
 mobileLandscape.addEventListener("change", updateOrientation); updateOrientation();
 
-// The visual viewport follows the on-screen keyboard on iOS and Android.
+// Let CSS (100dvh) track browser chrome and Android window changes.
+// Only override it while editing, so the composer follows the on-screen keyboard.
+// A stale visualViewport height must not constrain the normal, unfocused view.
 // Native pinch zoom remains available and keeps the browser's own layout.
 function updateViewport() {
   const viewport = window.visualViewport;
-  if (viewport && viewport.scale === 1) {
+  const focused = document.activeElement;
+  const editing = focused instanceof HTMLElement && (
+    focused.isContentEditable || focused.matches('input:not([type="checkbox"]):not([type="file"]):not([readonly]):not([disabled]), textarea:not([readonly]):not([disabled])')
+  );
+  if (editing && viewport && viewport.scale === 1) {
     document.documentElement.style.setProperty("--app-height", `${viewport.height}px`);
     document.documentElement.style.setProperty("--viewport-top", `${viewport.offsetTop}px`);
   } else {
@@ -1462,6 +1505,10 @@ function updateViewport() {
 window.visualViewport?.addEventListener("resize", updateViewport);
 window.visualViewport?.addEventListener("scroll", updateViewport);
 window.addEventListener("resize", updateViewport);
+window.addEventListener("pageshow", updateViewport);
+document.addEventListener("focusin", updateViewport);
+document.addEventListener("focusout", updateViewport);
+document.addEventListener("visibilitychange", updateViewport);
 updateViewport();
 
 async function initialize() {
