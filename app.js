@@ -1476,6 +1476,13 @@ scrollingHeader.addEventListener("focusin", () => setHeaderHidden(0));
 new ResizeObserver(measureHeader).observe(scrollingHeader);
 measureHeader();
 
+// Reserve the actual footer height, including collapse animations and safe areas.
+function measureComposer() {
+  ui.shell.style.setProperty("--composer-height", `${ui.composerPanel.getBoundingClientRect().height}px`);
+}
+new ResizeObserver(measureComposer).observe(ui.composerPanel);
+measureComposer();
+
 const mobileLandscape = window.matchMedia("(orientation: landscape) and (max-width: 1024px), (orientation: landscape) and (pointer: coarse)");
 function updateOrientation() {
   ui.landscape.hidden = !mobileLandscape.matches;
@@ -1484,22 +1491,12 @@ function updateOrientation() {
 }
 mobileLandscape.addEventListener("change", updateOrientation); updateOrientation();
 
-// CSS tracks the normal viewport. Zooming out can expose more vertical space
-// than 100dvh, even when Firefox reports a scale other than 1 at full width.
-// Extend into that space only when the entire list fits horizontally; leave
-// magnified views alone. A stale, smaller visual viewport must not shrink the
-// normal view, except when an editable control needs room for the keyboard.
+// The visual viewport excludes browser toolbars and the on-screen keyboard.
+// Track both shrinking and expanding space, including during pinch zoom: the
+// footer must stay at the visible bottom rather than the layout viewport's end.
 function updateViewport() {
   const viewport = window.visualViewport;
-  const focused = document.activeElement;
-  const editing = focused instanceof HTMLElement && (
-    focused.isContentEditable || focused.matches('input:not([type="checkbox"]):not([type="file"]):not([readonly]):not([disabled]), textarea:not([readonly]):not([disabled])')
-  );
-  const validViewport = viewport && viewport.width > 0 && viewport.height > 0 && viewport.scale > 0;
-  const fullWidth = validViewport && viewport.width >= ui.shell.getBoundingClientRect().width - 1;
-  const keyboard = editing && validViewport && (fullWidth || Math.abs(viewport.scale - 1) < 0.01);
-  const zoomedOut = fullWidth && viewport.height > document.body.clientHeight;
-  if (viewport && (keyboard || zoomedOut)) {
+  if (viewport && viewport.width > 0 && viewport.height > 0 && viewport.scale > 0) {
     document.documentElement.style.setProperty("--app-height", `${viewport.height}px`);
     document.documentElement.style.setProperty("--viewport-top", `${viewport.offsetTop}px`);
   } else {
